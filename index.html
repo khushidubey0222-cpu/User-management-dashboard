@@ -1,0 +1,253 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>API Practice Dashboard</title>
+
+    <style>
+        body {
+            font-family: sans-serif;
+            padding: 20px;
+        }
+
+        .user-card {
+            border: 1px solid #ccc;
+            padding: 10px;
+            margin-bottom: 10px;
+        }
+
+        #status {
+            color: blue;
+            font-weight: bold;
+            min-height: 20px;
+            margin-bottom: 10px;
+        }
+
+        .error {
+            color: red;
+        }
+
+        button {
+            margin-right: 6px;
+            margin-top: 6px;
+            cursor: pointer;
+        }
+    </style>
+</head>
+
+<body>
+
+    <h1>User Management Dashboard</h1>
+
+    <div id="status"></div>
+
+    <button id="btn-create">
+        Add New User (POST)
+    </button>
+
+    <div id="user-list" style="margin-top: 15px;"></div>
+
+    <script>
+        const API_URL = 'https://jsonplaceholder.typicode.com/users';
+
+        const userListDiv = document.getElementById('user-list');
+        const statusDiv = document.getElementById('status');
+        const createBtn = document.getElementById('btn-create');
+
+        // Store fetched users locally so PUT requests can include existing fields
+        let usersCache = [];
+
+        function setStatus(message, isError = false) {
+            statusDiv.textContent = message;
+            statusDiv.className = isError ? 'error' : '';
+        }
+
+        // Helper to disable/enable buttons while a request is running
+        function setButtonsDisabled(disabled) {
+            const buttons = document.querySelectorAll('button');
+            buttons.forEach(btn => btn.disabled = disabled);
+        }
+
+        // Helper to create and append a single user card to the DOM
+        function renderUserCard(user, isFirstUser = false) {
+            const card = document.createElement('div');
+            card.className = 'user-card';
+            card.id = `user-${user.id}`;
+
+            const nameEl = document.createElement('strong');
+            nameEl.textContent = user.name;
+
+            const emailEl = document.createElement('p');
+            emailEl.style.margin = '5px 0';
+            emailEl.innerHTML = `Email: <span class="user-email">${user.email}</span>`;
+
+            card.appendChild(nameEl);
+            card.appendChild(emailEl);
+
+            // Task 3: Add Update Email button next to the first user
+            if (isFirstUser) {
+                const updateBtn = document.createElement('button');
+                updateBtn.textContent = 'Update Email';
+                updateBtn.addEventListener('click', () => updateUserEmail(user.id));
+                card.appendChild(updateBtn);
+            }
+
+            // Task 4: Add Delete button next to every user
+            const deleteBtn = document.createElement('button');
+            deleteBtn.textContent = 'Delete';
+            deleteBtn.addEventListener('click', () => deleteUser(user.id));
+            card.appendChild(deleteBtn);
+
+            userListDiv.appendChild(card);
+        }
+
+        // TASK 1: GET USERS
+        async function loadUsers() {
+            setStatus("Loading...");
+            setButtonsDisabled(true);
+
+            try {
+                const response = await fetch(API_URL);
+
+                if (!response.ok) {
+                    throw new Error(`Failed to fetch users (HTTP ${response.status})`);
+                }
+
+                const users = await response.json();
+                usersCache = users;
+
+                userListDiv.innerHTML = '';
+                users.forEach((user, index) => {
+                    renderUserCard(user, index === 0);
+                });
+
+                setStatus("");
+            } catch (error) {
+                setStatus(`Error loading users: ${error.message}`, true);
+            } finally {
+                setButtonsDisabled(false);
+            }
+        }
+
+        // TASK 2: CREATE USER (POST)
+        createBtn.addEventListener('click', async () => {
+            setStatus("Loading...");
+            setButtonsDisabled(true);
+
+            const newUser = {
+                name: "John Doe",
+                email: "john@example.com"
+            };
+
+            try {
+                const response = await fetch(API_URL, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify(newUser)
+                });
+
+                if (!response.ok) {
+                    throw new Error(`Failed to create user (HTTP ${response.status})`);
+                }
+
+                const createdUser = await response.json();
+                usersCache.push(createdUser);
+
+                // Append the new user to the UI
+                renderUserCard(createdUser, false);
+                setStatus("");
+            } catch (error) {
+                setStatus(`Error adding user: ${error.message}`, true);
+            } finally {
+                setButtonsDisabled(false);
+            }
+        });
+
+        // TASK 3: UPDATE USER EMAIL (PUT)
+        async function updateUserEmail(userId) {
+            setStatus("Loading...");
+            setButtonsDisabled(true);
+
+            try {
+                // Find existing user data so PUT replaces the resource cleanly
+                const existingUser = usersCache.find(u => u.id === userId) || { id: userId };
+                const updatedPayload = {
+                    ...existingUser,
+                    email: "updated@example.com"
+                };
+
+                const response = await fetch(`${API_URL}/${userId}`, {
+                    method: 'PUT',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify(updatedPayload)
+                });
+
+                if (!response.ok) {
+                    throw new Error(`Failed to update email (HTTP ${response.status})`);
+                }
+
+                const updatedUser = await response.json();
+
+                // Update cache and displayed email in the UI
+                const index = usersCache.findIndex(u => u.id === userId);
+                if (index !== -1) {
+                    usersCache[index] = updatedUser;
+                }
+
+                const card = document.getElementById(`user-${userId}`);
+                if (card) {
+                    const emailSpan = card.querySelector('.user-email');
+                    if (emailSpan) {
+                        emailSpan.textContent = updatedUser.email;
+                    }
+                }
+
+                setStatus("");
+            } catch (error) {
+                setStatus(`Error updating email: ${error.message}`, true);
+            } finally {
+                setButtonsDisabled(false);
+            }
+        }
+
+        // TASK 4: DELETE USER (DELETE)
+        async function deleteUser(userId) {
+            setStatus("Loading...");
+            setButtonsDisabled(true);
+
+            try {
+                const response = await fetch(`${API_URL}/${userId}`, {
+                    method: 'DELETE'
+                });
+
+                if (!response.ok) {
+                    throw new Error(`Failed to delete user (HTTP ${response.status})`);
+                }
+
+                // Remove user from local cache and DOM
+                usersCache = usersCache.filter(u => u.id !== userId);
+                const card = document.getElementById(`user-${userId}`);
+                if (card) {
+                    card.remove();
+                }
+
+                setStatus("");
+            } catch (error) {
+                setStatus(`Error deleting user: ${error.message}`, true);
+            } finally {
+                setButtonsDisabled(false);
+            }
+        }
+
+        // Load users when the page opens
+        loadUsers();
+    </script>
+
+</body>
+</html>
